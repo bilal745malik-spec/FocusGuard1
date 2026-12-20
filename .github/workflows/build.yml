@@ -1,0 +1,45 @@
+name: Build FocusGuard APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Auto-fix folder structure
+        run: |
+          mkdir -p clean_app/app/src/main/res/xml
+          mkdir -p clean_app/app/src/main/java/com/studyfocus/app
+          cp "$(find . -not -path './clean_app/*' -name 'settings.gradle' | head -n 1)" clean_app/settings.gradle
+          cp "$(find . -maxdepth 1 -name 'build.gradle' | head -n 1)" clean_app/build.gradle
+          cp "$(find . -not -path './clean_app/*' -path '*/app/build.gradle' | head -n 1)" clean_app/app/build.gradle
+          cp "$(find . -not -path './clean_app/*' -name 'AndroidManifest.xml' | head -n 1)" clean_app/app/src/main/AndroidManifest.xml
+          cp "$(find . -not -path './clean_app/*' -name 'accessibility_service_config.xml' | head -n 1)" clean_app/app/src/main/res/xml/accessibility_service_config.xml
+          cp "$(find . -not -path './clean_app/*' -name 'FocusAccessibilityService.java' | head -n 1)" clean_app/app/src/main/java/com/studyfocus/app/FocusAccessibilityService.java
+          cp "$(find . -not -path './clean_app/*' -name 'MainActivity.java' | head -n 1)" clean_app/app/src/main/java/com/studyfocus/app/MainActivity.java
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: clean_app
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusGuard-APK
+          path: clean_app/app/build/outputs/apk/debug/app-debug.apk
