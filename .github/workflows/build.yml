@@ -14,6 +14,9 @@ jobs:
       - name: Auto-fix folder structure
         run: |
           mkdir -p clean_app/app/src/main/res/xml
+                 mkdir -p clean_app/app/src/main/res/drawable
+       cp "$(find . -not -path './clean_app/*' -name 'icon.png' | head -n 1)" clean_app/app/src/main/res/drawable/icon.png
+       
           mkdir -p clean_app/app/src/main/java/com/studyfocus/app
           cp "$(find . -not -path './clean_app/*' -name 'settings.gradle' | head -n 1)" clean_app/settings.gradle
           cp "$(find . -maxdepth 1 -name 'build.gradle' | head -n 1)" clean_app/build.gradle
