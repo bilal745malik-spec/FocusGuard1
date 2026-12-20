@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,9 +28,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +47,12 @@ public class MainActivity extends Activity {
     private LinearLayout studyYouTubeContainer;
     private LinearLayout channelChipsRow;
     private WebView studyWebView;
+
+    private static final String[] AD_PATTERNS = {
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adservice.google", "/pagead/", "/api/stats/ads", "/ptracking",
+            "/get_midroll_info", "youtube.com/youtubei/v1/log_event", "ad_break"
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,7 +78,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Study Timer, Blocker & Study YouTube");
+        subtitle.setText("Study Timer, Blocker & Ad-Free Study YouTube");
         subtitle.setTextColor(Color.parseColor("#94A3B8"));
         subtitle.setTextSize(14);
         subtitle.setPadding(0, dp(4), 0, dp(20));
@@ -98,14 +105,14 @@ public class MainActivity extends Activity {
         // 2. Study YouTube Card
         LinearLayout ytCard = createCard();
         TextView ytTitle = new TextView(this);
-        ytTitle.setText("Study YouTube (Distraction-Free)");
+        ytTitle.setText("Study YouTube (Ad-Free)");
         ytTitle.setTextColor(Color.WHITE);
         ytTitle.setTextSize(18);
         ytTitle.setTypeface(null, Typeface.BOLD);
         ytCard.addView(ytTitle);
 
         TextView ytDesc = new TextView(this);
-        ytDesc.setText("Sirf aapke padhai wale channels — bina Shorts aur faltu videos ke.");
+        ytDesc.setText("Sirf aapke padhai wale channels — bina Ads, Shorts aur faltu videos ke.");
         ytDesc.setTextColor(Color.parseColor("#94A3B8"));
         ytDesc.setTextSize(13);
         ytDesc.setPadding(0, dp(4), 0, dp(12));
@@ -208,9 +215,9 @@ public class MainActivity extends Activity {
         topBar.addView(closeYtBtn);
 
         TextView ytHeader = new TextView(this);
-        ytHeader.setText("  Study YouTube");
+        ytHeader.setText("  Study YouTube (Ad-Free)");
         ytHeader.setTextColor(Color.WHITE);
-        ytHeader.setTextSize(16);
+        ytHeader.setTextSize(15);
         ytHeader.setTypeface(null, Typeface.BOLD);
         ytHeader.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         topBar.addView(ytHeader);
@@ -230,7 +237,7 @@ public class MainActivity extends Activity {
         chipsScroll.addView(channelChipsRow);
         studyYouTubeContainer.addView(chipsScroll);
 
-        // WebView
+        // WebView with Ad Blocker
         studyWebView = new WebView(this);
         WebSettings ws = studyWebView.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -238,6 +245,18 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         studyWebView.setWebChromeClient(new WebChromeClient());
         studyWebView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString().toLowerCase(Locale.US);
+                for (String pattern : AD_PATTERNS) {
+                    if (url.contains(pattern)) {
+                        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString().toLowerCase(Locale.US);
@@ -255,11 +274,31 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Hide Shorts tab & distracting bottom nav
+                // Hide Shorts, Banner Ads + Auto-Skip Video Ads
                 String js = "javascript:(function(){" +
+                        "if(!document.getElementById('fg-adblock-style')){" +
                         "var s=document.createElement('style');" +
-                        "s.innerHTML='ytm-pivot-bar-renderer, ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model { display: none !important; }';" +
+                        "s.id='fg-adblock-style';" +
+                        "s.innerHTML='ytm-pivot-bar-renderer, ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model, " +
+                        "ytm-promoted-sparkles-web-renderer, ytm-ad-slot-renderer, ytm-companion-ad-renderer, " +
+                        ".ad-interrupting .video-ads, .ytp-ad-overlay-container, .ytp-ad-message-container { display: none !important; }';" +
                         "document.head.appendChild(s);" +
+                        "}" +
+                        "if(!window.fgAdInterval){" +
+                        "window.fgAdInterval=setInterval(function(){" +
+                        "var skipBtn=document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');" +
+                        "if(skipBtn){skipBtn.click();}" +
+                        "var adPlaying=document.querySelector('.ad-showing, .ad-interrupting');" +
+                        "var vid=document.querySelector('video');" +
+                        "if(adPlaying && vid){" +
+                        "vid.muted=true;" +
+                        "if(isFinite(vid.duration) && vid.duration>0){vid.currentTime=vid.duration;}" +
+                        "vid.playbackRate=16;" +
+                        "} else if(vid && vid.playbackRate===16){" +
+                        "vid.playbackRate=1; vid.muted=false;" +
+                        "}" +
+                        "}, 350);" +
+                        "}" +
                         "})()";
                 view.loadUrl(js);
             }
