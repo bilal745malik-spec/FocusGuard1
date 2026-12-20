@@ -14,9 +14,7 @@ jobs:
       - name: Auto-fix folder structure
         run: |
           mkdir -p clean_app/app/src/main/res/xml
-                 mkdir -p clean_app/app/src/main/res/drawable
-       cp "$(find . -not -path './clean_app/*' -name 'icon.png' | head -n 1)" clean_app/app/src/main/res/drawable/icon.png
-       
+          mkdir -p clean_app/app/src/main/res/drawable
           mkdir -p clean_app/app/src/main/java/com/studyfocus/app
           cp "$(find . -not -path './clean_app/*' -name 'settings.gradle' | head -n 1)" clean_app/settings.gradle
           cp "$(find . -maxdepth 1 -name 'build.gradle' | head -n 1)" clean_app/build.gradle
@@ -25,6 +23,11 @@ jobs:
           cp "$(find . -not -path './clean_app/*' -name 'accessibility_service_config.xml' | head -n 1)" clean_app/app/src/main/res/xml/accessibility_service_config.xml
           cp "$(find . -not -path './clean_app/*' -name 'FocusAccessibilityService.java' | head -n 1)" clean_app/app/src/main/java/com/studyfocus/app/FocusAccessibilityService.java
           cp "$(find . -not -path './clean_app/*' -name 'MainActivity.java' | head -n 1)" clean_app/app/src/main/java/com/studyfocus/app/MainActivity.java
+          ICON_FILE=$(find . -not -path './clean_app/*' -iname 'icon.png' | head -n 1)
+          if [ -z "$ICON_FILE" ]; then
+            ICON_FILE=$(find . -not -path './clean_app/*' -iname '*.png' | head -n 1)
+          fi
+          cp "$ICON_FILE" clean_app/app/src/main/res/drawable/icon.png
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
