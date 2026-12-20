@@ -1,6 +1,7 @@
 package com.studyfocus.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -11,7 +12,15 @@ import android.os.CountDownTimer;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -19,7 +28,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -30,18 +42,25 @@ public class MainActivity extends Activity {
     private CountDownTimer countDownTimer;
     private int selectedMinutes = 50;
 
+    private ScrollView mainScrollView;
+    private LinearLayout studyYouTubeContainer;
+    private LinearLayout channelChipsRow;
+    private WebView studyWebView;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("FocusGuardPrefs", MODE_PRIVATE);
 
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setBackgroundColor(Color.parseColor("#0F172A"));
+        FrameLayout outerRoot = new FrameLayout(this);
+        outerRoot.setBackgroundColor(Color.parseColor("#0F172A"));
 
+        // ================= MAIN DASHBOARD =================
+        mainScrollView = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(36), dp(20), dp(36));
-        scrollView.addView(root);
+        mainScrollView.addView(root);
 
         // Header
         TextView title = new TextView(this);
@@ -52,7 +71,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Study Timer & Reels/App Blocker");
+        subtitle.setText("Study Timer, Blocker & Study YouTube");
         subtitle.setTextColor(Color.parseColor("#94A3B8"));
         subtitle.setTextSize(14);
         subtitle.setPadding(0, dp(4), 0, dp(20));
@@ -76,7 +95,29 @@ public class MainActivity extends Activity {
         permCard.addView(permBtn, permBtnParams);
         root.addView(permCard);
 
-        // 2. Focus Timer Card
+        // 2. Study YouTube Card
+        LinearLayout ytCard = createCard();
+        TextView ytTitle = new TextView(this);
+        ytTitle.setText("Study YouTube (Distraction-Free)");
+        ytTitle.setTextColor(Color.WHITE);
+        ytTitle.setTextSize(18);
+        ytTitle.setTypeface(null, Typeface.BOLD);
+        ytCard.addView(ytTitle);
+
+        TextView ytDesc = new TextView(this);
+        ytDesc.setText("Sirf aapke padhai wale channels — bina Shorts aur faltu videos ke.");
+        ytDesc.setTextColor(Color.parseColor("#94A3B8"));
+        ytDesc.setTextSize(13);
+        ytDesc.setPadding(0, dp(4), 0, dp(12));
+        ytCard.addView(ytDesc);
+
+        Button openStudyYtBtn = createButton("Open Study YouTube", "#DC2626");
+        openStudyYtBtn.setOnClickListener(v -> openStudyYouTube());
+        ytCard.addView(openStudyYtBtn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(ytCard);
+
+        // 3. Focus Timer Card
         LinearLayout timerCard = createCard();
         timerCard.setGravity(Gravity.CENTER_HORIZONTAL);
 
@@ -94,7 +135,6 @@ public class MainActivity extends Activity {
         timerText.setPadding(0, dp(12), 0, dp(16));
         timerCard.addView(timerText);
 
-        // Preset Buttons Row
         LinearLayout presetsRow = new LinearLayout(this);
         presetsRow.setOrientation(LinearLayout.HORIZONTAL);
         presetsRow.setGravity(Gravity.CENTER);
@@ -131,7 +171,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(timerCard);
 
-        // 3. Blocker Controls Card
+        // 4. Blocker Controls Card
         LinearLayout controlsCard = createCard();
         TextView ctrlTitle = new TextView(this);
         ctrlTitle.setText("Blocker Controls");
@@ -145,15 +185,201 @@ public class MainActivity extends Activity {
         controlsCard.addView(createToggle("Block Instagram (during Focus)", "block_insta", true));
         controlsCard.addView(createToggle("Block Snapchat & Facebook (Focus)", "block_social", true));
         controlsCard.addView(createToggle("Block Games (during Focus)", "block_games", true));
-        controlsCard.addView(createToggle("Block Full YouTube (during Focus)", "block_youtube", false));
+        controlsCard.addView(createToggle("Block Main YouTube App (Focus)", "block_youtube", true));
         root.addView(controlsCard);
 
-        setContentView(scrollView);
+        outerRoot.addView(mainScrollView);
+
+        // ================= STUDY YOUTUBE OVERLAY =================
+        studyYouTubeContainer = new LinearLayout(this);
+        studyYouTubeContainer.setOrientation(LinearLayout.VERTICAL);
+        studyYouTubeContainer.setBackgroundColor(Color.parseColor("#0F172A"));
+        studyYouTubeContainer.setVisibility(View.GONE);
+
+        // Top Bar
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(Color.parseColor("#1E293B"));
+        topBar.setPadding(dp(10), dp(12), dp(10), dp(12));
+
+        Button closeYtBtn = createButton("← Back", "#334155");
+        closeYtBtn.setOnClickListener(v -> closeStudyYouTube());
+        topBar.addView(closeYtBtn);
+
+        TextView ytHeader = new TextView(this);
+        ytHeader.setText("  Study YouTube");
+        ytHeader.setTextColor(Color.WHITE);
+        ytHeader.setTextSize(16);
+        ytHeader.setTypeface(null, Typeface.BOLD);
+        ytHeader.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        topBar.addView(ytHeader);
+
+        Button addChannelBtn = createButton("+ Add", "#16A34A");
+        addChannelBtn.setOnClickListener(v -> showAddChannelDialog());
+        topBar.addView(addChannelBtn);
+
+        studyYouTubeContainer.addView(topBar);
+
+        // Channel Chips Row
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(this);
+        chipsScroll.setBackgroundColor(Color.parseColor("#0F172A"));
+        chipsScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
+        channelChipsRow = new LinearLayout(this);
+        channelChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsScroll.addView(channelChipsRow);
+        studyYouTubeContainer.addView(chipsScroll);
+
+        // WebView
+        studyWebView = new WebView(this);
+        WebSettings ws = studyWebView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        studyWebView.setWebChromeClient(new WebChromeClient());
+        studyWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString().toLowerCase(Locale.US);
+                if (url.contains("/shorts/")) {
+                    Toast.makeText(MainActivity.this, "Shorts Blocked!", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                if (url.equals("https://m.youtube.com/") || url.equals("https://www.youtube.com/")) {
+                    Toast.makeText(MainActivity.this, "Home Feed Blocked! Upar se Study Channel chunein.", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // Hide Shorts tab & distracting bottom nav
+                String js = "javascript:(function(){" +
+                        "var s=document.createElement('style');" +
+                        "s.innerHTML='ytm-pivot-bar-renderer, ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model { display: none !important; }';" +
+                        "document.head.appendChild(s);" +
+                        "})()";
+                view.loadUrl(js);
+            }
+        });
+        studyYouTubeContainer.addView(studyWebView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        outerRoot.addView(studyYouTubeContainer);
+        setContentView(outerRoot);
+    }
+
+    private List<String> getSavedChannels() {
+        String raw = prefs.getString("study_channels", "@PhysicsWallah,@NCERTWallahPW,@CompetitionWallah,@ALLENNEET");
+        List<String> list = new ArrayList<>();
+        for (String s : raw.split(",")) {
+            if (!s.trim().isEmpty()) list.add(s.trim());
+        }
+        return list;
+    }
+
+    private void saveChannels(List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append(list.get(i));
+        }
+        prefs.edit().putString("study_channels", sb.toString()).apply();
+    }
+
+    private void refreshChannelChips() {
+        channelChipsRow.removeAllViews();
+        List<String> channels = getSavedChannels();
+        for (String ch : channels) {
+            Button chip = createButton(ch.replace("@", ""), "#334155");
+            chip.setTextSize(13);
+            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            chip.setOnClickListener(v -> loadChannel(ch));
+            chip.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this)
+                        .setTitle("Channel Hatayein?")
+                        .setMessage(ch + " ko list se delete karein?")
+                        .setPositiveButton("Delete", (d, w) -> {
+                            List<String> updated = getSavedChannels();
+                            updated.remove(ch);
+                            saveChannels(updated);
+                            refreshChannelChips();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                return true;
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            channelChipsRow.addView(chip, lp);
+        }
+    }
+
+    private void loadChannel(String ch) {
+        if (ch.startsWith("@")) {
+            studyWebView.loadUrl("https://m.youtube.com/" + ch + "/videos");
+        } else {
+            studyWebView.loadUrl("https://m.youtube.com/results?search_query=" + ch.replace(" ", "+"));
+        }
+    }
+
+    private void showAddChannelDialog() {
+        EditText input = new EditText(this);
+        input.setHint("Jaise: @PhysicsWallah ya channel naam");
+        new AlertDialog.Builder(this)
+                .setTitle("Naya Study Channel Add Karein")
+                .setMessage("Channel ka @handle ya naam likhein (Delete karne ke liye kisi bhi channel par long-press karein):")
+                .setView(input)
+                .setPositiveButton("Add", (d, w) -> {
+                    String val = input.getText().toString().trim();
+                    if (!val.isEmpty()) {
+                        List<String> list = getSavedChannels();
+                        list.add(val);
+                        saveChannels(list);
+                        refreshChannelChips();
+                        loadChannel(val);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void openStudyYouTube() {
+        mainScrollView.setVisibility(View.GONE);
+        studyYouTubeContainer.setVisibility(View.VISIBLE);
+        refreshChannelChips();
+        List<String> channels = getSavedChannels();
+        if (!channels.isEmpty() && studyWebView.getUrl() == null) {
+            loadChannel(channels.get(0));
+        }
+    }
+
+    private void closeStudyYouTube() {
+        studyWebView.onPause();
+        studyYouTubeContainer.setVisibility(View.GONE);
+        mainScrollView.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (studyYouTubeContainer.getVisibility() == View.VISIBLE) {
+            if (studyWebView.canGoBack()) {
+                studyWebView.goBack();
+            } else {
+                closeStudyYouTube();
+            }
+        } else {
+            super.onBackPressed();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (studyWebView != null) studyWebView.onResume();
         updatePermissionStatus();
         updateTodayStats();
         restoreTimerIfRunning();
